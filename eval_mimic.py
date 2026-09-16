@@ -1,0 +1,103 @@
+"""Quantitative tracking evaluation for a trained G1 Mimic policy.
+
+Reuses play.py's load path, but instead of only replaying, it accumulates the
+ground-truth tracking errors stored in MotionCommand.metrics every step and
+reports mean / p50 / p90 / max per metric. Also records per-step CSV for plots.
+
+Usage:
+  python eval_mimic.py --checkpoint <model_xxx.pt> --num_envs 16 --steps 1457
+"""
+from __future__ import annotations
+import os, sys, time, argparse
+sys.path.insert(0, "../unitree_rl_lab/scripts")
+sys.path.insert(0, "../unitree_rl_lab/scripts/rsl_rl")
+import torch
+import numpy as np
+from isaaclab.app import AppLauncher
+import cli_args  # local import
+
+parser = argparse.ArgumentParser()
+# NOTE: --checkpoint is provided by cli_args.add_rsl_rl_args()
+parser.add_argument("--num_envs", type=int, default=16)
+parser.add_argument("--steps", type=int, default=1457, help="frames of motion to roll out (Dance-102 npz = 1457)")
+parser.add_argument("--task", default="Unitree-G1-29dof-Mimic-Dance-102")
+cli_args.add_rsl_rl_args(parser)
+AppLauncher.add_app_launcher_args(parser)
+args_cli, _ = parser.parse_known_args()
+args_cli.headless = True
+_HERE = os.path.dirname(os.path.abspath(__file__))
+args_cli.experience = os.path.join(_HERE, "..", "isaaclab-src", "apps", "isaaclab.python.headless.nortx.kit")
+app_launcher = AppLauncher(args_cli)
+simulation_app = app_launcher.app
+
+from unitree_rl_lab.utils.parser_cfg import parse_env_cfg  # noqa  (after app launch)
+
+import gymnasium as gym
+from rsl_rl.runners import OnPolicyRunner
+import isaaclab_tasks  # noqa
+import unitree_rl_lab.tasks  # noqa  (registers G1 Mimic gym envs)
+from isaaclab.envs import DirectMARLEnv, multi_agent_to_single_agent
+from isaaclab.utils.assets import retrieve_file_path
+from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
+
+env_cfg = parse_env_cfg(args_cli.task, device="cuda:0", num_envs=args_cli.num_envs)
+env_cfg.sim.render_interval = env_cfg.decimation
+env = gym.make(args_cli.task, cfg=env_cfg)
+if isinstance(env.unwrapped, DirectMARLEnv):
+    env = multi_agent_to_single_agent(env)
+env = RslRlVecEnvWrapper(env, clip_actions=None)
+
+agent_cfg = cli_args.parse_rsl_rl_cfg(args_cli.task, args_cli)
+# retrieve_file_path uses the asset resolver and fails on plain absolute paths;
+# for a local checkpoint we resolve it directly (works since the file exists).
+resume_path = os.path.abspath(args_cli.checkpoint)
+if not os.path.exists(resume_path):
+    resume_path = retrieve_file_path(args_cli.checkpoint)
+print(f"[EVAL] loading {resume_path}")
+runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device="cuda:0")
+runner.load(resume_path)
+policy = runner.get_inference_policy(device="cuda:0")
+
+METRIC_KEYS = ["error_anchor_pos", "error_anchor_rot", "error_anchor_lin_vel", "error_anchor_ang_vel",
+               "error_body_pos", "error_body_rot", "error_joint_pos", "error_joint_vel"]
+buf = {k: [] for k in METRIC_KEYS}
+
+obs = env.get_observations()
+if hasattr(env.unwrapped, "get_observations"):
+    try:
+        obs, _ = env.get_observations()
+    except ValueError:
+        pass
+
+t0 = time.time()
+step = 0
+while step < args_cli.steps and simulation_app.is_running():
+    with torch.inference_mode():
+        actions = policy(obs)
+        obs, _, _, _ = env.step(actions)
+    cmd = env.unwrapped.command_manager.get_term("motion")
+    for k in METRIC_KEYS:
+        buf[k].append(cmd.metrics[k].detach().cpu().numpy())
+    step += 1
+
+dt = time.time() - t0
+print(f"[EVAL] done {step} steps in {dt:.1f}s")
+
+# 统计
+rows = []
+print(f"\n{'metric':24s} {'mean':>10s} {'p50':>10s} {'p90':>10s} {'max':>10s}")
+for k in METRIC_KEYS:
+    a = np.concatenate(buf[k])
+    rows.append((k, a.mean(), np.percentile(a, 50), np.percentile(a, 90), a.max()))
+    print(f"{k:24s} {a.mean():10.4f} {np.percentile(a,50):10.4f} {np.percentile(a,90):10.4f} {a.max():10.4f}")
+
+# 保存逐帧 CSV (转置: 每行一帧, 每列一指标)
+out_csv = os.path.join(os.path.dirname(resume_path), "eval_metrics_perstep.csv")
+arr = np.stack([np.concatenate(buf[k]) for k in METRIC_KEYS], axis=1)
+import csv
+with open(out_csv, "w", newline="") as f:
+    w = csv.writer(f); w.writerow(METRIC_KEYS)
+    for r in arr: w.writerow(r.astype(float))
+print(f"[EVAL] per-step csv -> {out_csv}")
+
+env.close(); simulation_app.close()

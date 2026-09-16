@@ -1,0 +1,232 @@
+# BeyondMimic (whole_body_tracking) 本地化改动补丁 —— 删除 _archive/ 前的留痕
+#
+# 来源: ~/Research/_archive/beyondmimic  =  HybridRobotics/whole_body_tracking @ cd65172 (origin/main)
+# 这 4 个改动从未提交,于 2026-09-16 删除 _archive/ 前用 git diff 导出。
+#
+# 内容: 让 scripts/csv_to_npz.py 支持把参考动作直接保存成本地 .npz,跳过 WandB registry 上传
+#       (新增 --output_file;不传该参数时回落到原来的 WandB 上传路径)。
+#       其余改动是 README(记录离线流程) 和 replay_npz.py / rsl_rl/train.py 的配套调整。
+#
+# 为什么值得留: BeyondMimic 4.5 + Isaac Lab 2.1 这条路线已归档弃用,
+#              但"离线转换动作、不走云端"这个做法在主路线
+#              (unitree_rl_lab/scripts/mimic/csv_to_npz.py) 里同样适用。
+#
+# 复现方式:
+#   git clone https://github.com/HybridRobotics/whole_body_tracking.git
+#   git -C whole_body_tracking checkout cd65172
+#   git -C whole_body_tracking apply /path/to/04_beyondmimic_local_npz.patch
+#
+# 注: git diff 不包含未跟踪文件;导出时该仓库无其他改动、无未推送 commit、无 stash。
+diff --git a/README.md b/README.md
+index 9278765..ee7a917 100644
+--- a/README.md
++++ b/README.md
+@@ -62,53 +62,45 @@ python -m pip install -e source/whole_body_tracking
+ 
+ ## Motion Tracking
+ 
+-### Motion Preprocessing & Registry Setup
++### Motion Preprocessing (Local, no cloud/WandB required)
+ 
+-In order to manage the large set of motions we used in this work, we leverage the WandB registry to store and load
+-reference motions automatically.
++Reference motions are loaded **locally** as `.npz` files — no WandB account, registry, or upload step is needed.
+ Note: The reference motion should be retargeted and use generalized coordinates only.
+ 
+-- Gather the reference motion datasets (please follow the original licenses), we use the same convention as .csv of
+-  Unitree's dataset
+-
+-    - Unitree-retargeted LAFAN1 Dataset is available
+-      on [HuggingFace](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset)
++- Gather the reference motion datasets (please follow the original licenses), we use the same convention as `.csv` of
++  Unitree's dataset. The Unitree-retargeted LAFAN1 Dataset is available
++  on [HuggingFace](https://huggingface.co/datasets/lvhaidong/LAFAN1_Retargeting_Dataset)
++  (tags `[g1|h1|h1_2]`; e.g. `dance1_subject2.csv`). Other sources:
+     - Sidekicks are from [KungfuBot](https://kungfu-bot.github.io/)
+     - Christiano Ronaldo celebration is from [ASAP](https://github.com/LeCAR-Lab/ASAP).
+     - Balance motions are from [HuB](https://hub-robot.github.io/)
+ 
+-
+-- Log in to your WandB account; access Registry under Core on the left. Create a new registry collection with the name "
+-  Motions" and artifact type "All Types".
+-
+-
+-- Convert retargeted motions to include the maximum coordinates information (body pose, body velocity, and body
+-  acceleration) via forward kinematics,
++- Download the CSV you want and convert it to a local `.npz` motion file (forward kinematics adds body
++  pose / velocity / acceleration). Use `--output_file` to write locally — **do not** pass `--output_name`
++  (pass `--output_file` to save locally; omit it and pass `--output_name` instead to use the optional WandB upload):
+ 
+ ```bash
+-python scripts/csv_to_npz.py --input_file {motion_name}.csv --input_fps 30 --output_name {motion_name} --headless
++python scripts/csv_to_npz.py --input_file LAFAN/dance1_subject2.csv --input_fps 30 \
++    --output_file ./motions/dance1_subject2.npz --output_fps 50 --headless
+ ```
+ 
+-This will automatically upload the processed motion file to the WandB registry with output name {motion_name}.
+-
+-- Test if the WandB registry works properly by replaying the motion in Isaac Sim:
++- (Optional) Sanity-check the motion by replaying it in Isaac Sim — pass the local npz directly:
+ 
+ ```bash
+-python scripts/replay_npz.py --registry_name={your-organization}-org/wandb-registry-motions/{motion_name}
++python scripts/replay_npz.py --motion_file ./motions/dance1_subject2.npz
+ ```
+ 
+ - Debugging
+-    - Make sure to export WANDB_ENTITY to your organization name, not your personal username.
+-    - If /tmp folder is not accessible, modify csv_to_npz.py L319 & L326 to a temporary folder of your choice.
++    - If `/tmp` is not accessible, modify `csv_to_npz.py` L319 & L326 to a temporary folder of your choice.
+ 
+ ### Policy Training
+ 
+-- Train policy by the following command:
++- Train policy by the following command (point `--motion_file` at your local `.npz`):
+ 
+ ```bash
+ python scripts/rsl_rl/train.py --task=Tracking-Flat-G1-v0 \
+---registry_name {your-organization}-org/wandb-registry-motions/{motion_name} \
+---headless --logger wandb --log_project_name {project_name} --run_name {run_name}
++--motion_file ./motions/dance1_subject2.npz \
++--headless --logger tensorboard --log_project_name {project_name} --run_name {run_name}
+ ```
+ 
+ ### Policy Evaluation
+diff --git a/scripts/csv_to_npz.py b/scripts/csv_to_npz.py
+index 7c6b938..937b63a 100644
+--- a/scripts/csv_to_npz.py
++++ b/scripts/csv_to_npz.py
+@@ -10,6 +10,8 @@
+ """Launch Isaac Sim Simulator first."""
+ 
+ import argparse
++import os
++
+ import numpy as np
+ 
+ from isaaclab.app import AppLauncher
+@@ -28,7 +30,8 @@ parser.add_argument(
+         " loaded."
+     ),
+ )
+-parser.add_argument("--output_name", type=str, required=True, help="The name of the motion npz file.")
++parser.add_argument("--output_name", type=str, default=None, help="The name of the motion npz file (used as the WandB artifact name when uploading). Not needed in local-only mode (with --output_file).")
++parser.add_argument("--output_file", type=str, default=None, help="Local path to save the motion .npz (e.g. ./motions/foo.npz). When set, the motion is saved locally and no WandB upload is performed.")
+ parser.add_argument("--output_fps", type=int, default=50, help="The fps of the output motion.")
+ 
+ # append AppLauncher cli args
+@@ -300,15 +303,21 @@ def run_simulator(sim: sim_utils.SimulationContext, scene: InteractiveScene, joi
+ 
+             np.savez("/tmp/motion.npz", **log)
+ 
+-            import wandb
+-
+-            COLLECTION = args_cli.output_name
+-            run = wandb.init(project="csv_to_npz", name=COLLECTION)
+-            print(f"[INFO]: Logging motion to wandb: {COLLECTION}")
+-            REGISTRY = "motions"
+-            logged_artifact = run.log_artifact(artifact_or_path="/tmp/motion.npz", name=COLLECTION, type=REGISTRY)
+-            run.link_artifact(artifact=logged_artifact, target_path=f"wandb-registry-{REGISTRY}/{COLLECTION}")
+-            print(f"[INFO]: Motion saved to wandb registry: {REGISTRY}/{COLLECTION}")
++            # Local-only mode: save to --output_file and skip WandB entirely.
++            if args_cli.output_file is not None:
++                os.makedirs(os.path.dirname(os.path.abspath(args_cli.output_file)), exist_ok=True)
++                np.savez(args_cli.output_file, **log)
++                print(f"[INFO]: Motion saved locally to: {args_cli.output_file}")
++            else:
++                import wandb
++
++                COLLECTION = args_cli.output_name
++                run = wandb.init(project="csv_to_npz", name=COLLECTION)
++                print(f"[INFO]: Logging motion to wandb: {COLLECTION}")
++                REGISTRY = "motions"
++                logged_artifact = run.log_artifact(artifact_or_path="/tmp/motion.npz", name=COLLECTION, type=REGISTRY)
++                run.link_artifact(artifact=logged_artifact, target_path=f"wandb-registry-{REGISTRY}/{COLLECTION}")
++                print(f"[INFO]: Motion saved to wandb registry: {REGISTRY}/{COLLECTION}")
+ 
+ 
+ def main():
+diff --git a/scripts/replay_npz.py b/scripts/replay_npz.py
+index f926c8e..88750d7 100644
+--- a/scripts/replay_npz.py
++++ b/scripts/replay_npz.py
+@@ -9,6 +9,7 @@
+ """Launch Isaac Sim Simulator first."""
+ 
+ import argparse
++import os
+ import numpy as np
+ import torch
+ 
+@@ -16,7 +17,7 @@ from isaaclab.app import AppLauncher
+ 
+ # add argparse arguments
+ parser = argparse.ArgumentParser(description="Replay converted motions.")
+-parser.add_argument("--registry_name", type=str, required=True, help="The name of the wand registry.")
++parser.add_argument("--motion_file", type=str, required=True, help="Path to the local motion .npz file.")
+ 
+ # append AppLauncher cli args
+ AppLauncher.add_app_launcher_args(parser)
+@@ -67,16 +68,8 @@ def run_simulator(sim: sim_utils.SimulationContext, scene: InteractiveScene):
+     # Define simulation stepping
+     sim_dt = sim.get_physics_dt()
+ 
+-    registry_name = args_cli.registry_name
+-    if ":" not in registry_name:  # Check if the registry name includes alias, if not, append ":latest"
+-        registry_name += ":latest"
+-    import pathlib
+-
+-    import wandb
+-
+-    api = wandb.Api()
+-    artifact = api.artifact(registry_name)
+-    motion_file = str(pathlib.Path(artifact.download()) / "motion.npz")
++    motion_file = args_cli.motion_file
++    assert os.path.isfile(motion_file), f"Invalid motion file path: {motion_file}"
+ 
+     motion = MotionLoader(
+         motion_file,
+diff --git a/scripts/rsl_rl/train.py b/scripts/rsl_rl/train.py
+index c9fd5f8..2e5070d 100644
+--- a/scripts/rsl_rl/train.py
++++ b/scripts/rsl_rl/train.py
+@@ -24,7 +24,7 @@ parser.add_argument("--num_envs", type=int, default=None, help="Number of enviro
+ parser.add_argument("--task", type=str, default=None, help="Name of the task.")
+ parser.add_argument("--seed", type=int, default=None, help="Seed used for the environment")
+ parser.add_argument("--max_iterations", type=int, default=None, help="RL Policy training iterations.")
+-parser.add_argument("--registry_name", type=str, required=True, help="The name of the wand registry.")
++parser.add_argument("--motion_file", type=str, required=True, help="Path to the local motion .npz file (no cloud/WandB needed).")
+ 
+ # append RSL-RL cli arguments
+ cli_args.add_rsl_rl_args(parser)
+@@ -88,17 +88,10 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
+     env_cfg.seed = agent_cfg.seed
+     env_cfg.sim.device = args_cli.device if args_cli.device is not None else env_cfg.sim.device
+ 
+-    # load the motion file from the wandb registry
+-    registry_name = args_cli.registry_name
+-    if ":" not in registry_name:  # Check if the registry name includes alias, if not, append ":latest"
+-        registry_name += ":latest"
+-    import pathlib
+-
+-    import wandb
+-
+-    api = wandb.Api()
+-    artifact = api.artifact(registry_name)
+-    env_cfg.commands.motion.motion_file = str(pathlib.Path(artifact.download()) / "motion.npz")
++    # load the motion file from a local path (no cloud/WandB dependency)
++    motion_file = args_cli.motion_file
++    assert os.path.isfile(motion_file), f"Invalid motion file path: {motion_file}"
++    env_cfg.commands.motion.motion_file = motion_file
+ 
+     # specify directory for logging experiments
+     log_root_path = os.path.join("logs", "rsl_rl", agent_cfg.experiment_name)
+@@ -133,7 +126,7 @@ def main(env_cfg: ManagerBasedRLEnvCfg | DirectRLEnvCfg | DirectMARLEnvCfg, agen
+ 
+     # create runner from rsl-rl
+     runner = OnPolicyRunner(
+-        env, agent_cfg.to_dict(), log_dir=log_dir, device=agent_cfg.device, registry_name=registry_name
++        env, agent_cfg.to_dict(), log_dir=log_dir, device=agent_cfg.device
+     )
+     # write git state to logs
+     runner.add_git_repo_to_log(__file__)
