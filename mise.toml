@@ -1,0 +1,8 @@
+# Research 目录级工具配置 (mise)
+# Python 各项目由 uv 管理 (见各项目 pyproject.toml + uv.lock)
+[tools]
+node = "lts"
+
+[env]
+# 让 uv 优先用自管 Python (Isaac Sim 需要 3.10/3.11)
+UV_PYTHON_DOWNLOADS = "auto"
