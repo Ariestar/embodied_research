@@ -1,0 +1,9 @@
+# ---- uv / Python ----
+# 5.8G,由 uv 按 pyproject.toml + uv.lock 重建(gmr-src 为 editable 源码)
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# MuJoCo 运行时日志
+MUJOCO_LOG.TXT
