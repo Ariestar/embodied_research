@@ -87,6 +87,80 @@ gym.make("Unitree-G1-29dof-…")
 
 ---
 
+### 2.1 逐步拆开 `obs → policy → action → [物理子步] → reward/done`
+
+**`obs`（观测）** —— 策略这一步"看到"的东西。
+不是世界真值，而是 `ObservationManager` 按 group 组装出的向量：默认从仿真真实状态读（`robot.data.*`），可选加噪声、可选缩放、可选堆历史帧。
+- velocity `policy`：**495 = 99×5**。99 = base_lin_vel(3)+base_ang_vel(3)+projected_gravity(3)+velocity_commands(3)+joint_pos_rel(29)+joint_vel_rel(29)+last_action(29)，再堆 5 帧。
+- mimic `policy`：**154**（不堆历史）。
+- 描述任何 obs 项都要写清四件事：**单位、坐标系、是否归一化、是否加噪声**。例：`base_ang_vel` 在机身系；`projected_gravity` 是重力方向投到机身系；velocity 的 `joint_vel_rel` 乘了 0.05 且噪声 ±1.5；policy 组加噪声、critic 组不加（这是"特权 critic"的一种最简形式）。
+
+**`policy`（策略）** —— 神经网络 π(a|o)，就是 checkpoint 里的 `actor`。
+`154 → 512 → 256 → 128 → 29`。它输出的不是动作，而是**动作分布的均值** `mean`，外加一个可学习的 `std`：
+- 训练：`a ~ N(mean, std²)` ← 这就是"探索"
+- 推理：直接取 `mean`（确定性）→ 所以 `std` 不影响推理结果
+- `std` 随训练下降（mimic 末帧 0.998 → 0.323）：从"乱试"收敛到"有主见"
+
+**`action`（动作）** —— 29 维向量，**不是关节角，是残差**。
+`JointPositionActionCfg(scale=…, use_default_offset=True)`：
+
+```
+目标关节角 = default_joint_pos + scale × action
+```
+
+- velocity：`scale = 0.25`（全关节统一）
+- mimic：`scale = 0.25 × effort_limit/stiffness`（**逐关节**，用执行能力标定"一步能走多远"）
+
+要残差而不要绝对角度：动作空间更小更好学，且 `scale` 直接限死单步位移上限。
+
+**`[decimation=4 次物理子步 @ dt=0.005]`** —— 频率分层。
+`ManagerBasedRLEnv.step()`（`envs/manager_based_rl_env.py:154`）的循环体：
+
+```python
+for _ in range(self.cfg.decimation):        # 4 次
+    self.action_manager.apply_action()      # 同一个目标关节角写进 articulation
+    self.scene.write_data_to_sim()
+    self.sim.step(render=False)             # 一次物理步, dt = 0.005 s
+    self.scene.update(dt=self.physics_dt)
+```
+
+→ 物理 **200 Hz**（0.005 s），策略 **50 Hz**（4 × 0.005 = 0.02 s）。这 4 个子步里**动作保持不变**，由底层 PD 控制器去追该目标角。这正是"网络决定学什么，控制器决定怎么安全执行"。
+梯度意义上的"一步" = 0.02 s：`episode_length_s = 30` → **1500 步**。
+
+**`reward`（奖励）** —— 每个 policy step 算一次的标量。
+`RewardManager.compute(dt=step_dt)`（`managers/reward_manager.py:149`）：
+
+```python
+value = term_cfg.func(env, **params) * term_cfg.weight * dt
+reward_buf += value                            # 这才是交给 agent 的
+episode_sums[name] += value
+_step_reward[:, term_idx] = value / dt         # 存的是"每秒"值
+```
+
+两个要点：
+- **每项都乘了 `dt`**。所以那些看着奇怪的权重（`joint_acc = -2.5e-7`）是"按秒累加"的 L2 惩罚，不能按单步去理解。
+- 这一个标量是 **RL 唯一的学习信号**。19 / 11 项怎么加权，就是任务定义本身。
+
+**`done`（终止）** —— 两种语义**必须分开**：
+
+| | 含义 | velocity | mimic |
+|---|---|---|---|
+| `time_out`（truncated） | 到 `episode_length_s` 被**截断，不是失败** | 20 s | 30 s |
+| 真终止（terminated） | 真的失败 | 高度 < 0.2 / 姿态 > 0.8 | 锚点 z > 0.25 / 锚点姿态 / 末端 z > 0.25 |
+
+为什么要分开：截断把后续回报用"时间墙"切掉了。若不处理，价值函数会学出"30 秒后一切归零"，策略于是学会**在时限前自毁以躲惩罚**。rsl_rl 的补救是给截断补 bootstrap（`algorithms/ppo.py:161`）：
+
+```python
+if "time_outs" in extras:
+    rewards += gamma * values * time_outs    # 用 V(s_末) 顶替被切掉的未来
+```
+
+`dones = terminated | truncated` 只用于"要不要 reset"（wrapper 里合成）；`time_outs` 单独传给算法做 bootstrap。
+
+**顺带一个数感**：`gamma = 0.99`、50 Hz → 折扣视野 ≈ `1/(1−γ) = 100` 步 = **2 秒**。策略直接"看得见"的只有未来 2 秒，更远处靠 critic 的 `V(s)` 自举往回传。这是 30 秒长动作跟踪的固有难点之一。
+
+---
+
 ## 3. 逐项对照
 
 | | **Velocity** | **Mimic Dance-102** |
