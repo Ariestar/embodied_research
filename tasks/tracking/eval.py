@@ -6,6 +6,7 @@ reports mean / p50 / p90 / max per metric. Also records per-step CSV for plots.
 
 Usage (从任意 CWD 均可):
   python tasks/tracking/eval.py --checkpoint <model_xxx.pt> --num_envs 16 --steps 1457
+  python tasks/tracking/eval.py --checkpoint <model_xxx.pt> --seed 42   # 默认即 42,与训练一致
 """
 from __future__ import annotations
 import os, sys, time, argparse
@@ -27,6 +28,13 @@ parser = argparse.ArgumentParser()
 parser.add_argument("--num_envs", type=int, default=16)
 parser.add_argument("--steps", type=int, default=1457, help="frames of motion to roll out (Dance-102 npz = 1457)")
 parser.add_argument("--task", default="Unitree-G1-29dof-Mimic-Dance-102")
+parser.add_argument(
+    "--seed",
+    type=int,
+    default=42,
+    help="环境种子,默认 42(与训练一致)。不固定的话,事件的随机化(摩擦/质心/"
+         "关节偏置/push)每次不同,同一 checkpoint 的指标会漂。",
+)
 cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, _ = parser.parse_known_args()
@@ -47,6 +55,11 @@ from isaaclab_rl.rsl_rl import RslRlVecEnvWrapper
 
 env_cfg = parse_env_cfg(args_cli.task, device="cuda:0", num_envs=args_cli.num_envs)
 env_cfg.sim.render_interval = env_cfg.decimation
+# 固定种子。ManagerBasedRLEnv 会据此播种 torch/numpy/random,
+# 覆盖物理材质、质心、关节零位和 push_robot 这些 interval/startup 随机化。
+# 不设的话日志会打印 "Seed not set for the environment",
+# 且同一 checkpoint 每次评测的数字都不同(实测 anchor_pos 在 0.39~0.51 之间跳)。
+env_cfg.seed = args_cli.seed
 env = gym.make(args_cli.task, cfg=env_cfg)
 if isinstance(env.unwrapped, DirectMARLEnv):
     env = multi_agent_to_single_agent(env)
@@ -59,6 +72,7 @@ resume_path = os.path.abspath(args_cli.checkpoint)
 if not os.path.exists(resume_path):
     resume_path = retrieve_file_path(args_cli.checkpoint)
 print(f"[EVAL] loading {resume_path}")
+print(f"[EVAL] seed={args_cli.seed}  num_envs={args_cli.num_envs}  steps={args_cli.steps}")
 runner = OnPolicyRunner(env, agent_cfg.to_dict(), log_dir=None, device="cuda:0")
 runner.load(resume_path)
 policy = runner.get_inference_policy(device="cuda:0")
