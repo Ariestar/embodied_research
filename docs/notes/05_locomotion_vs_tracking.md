@@ -249,7 +249,73 @@ Train/mean_reward  ≈  Σ(Episode_Reward 各项) × max_episode_length_s
 
 ---
 
-## 5. 参数该不该动：三类，连锁反应完全不同
+## 5. 参数地图：能调什么 × 该不该动
+
+按"改动的层级"从外到内五层。越往下越动根本，越容易失去可比性。
+
+### 5.1 命令行（不改任何文件）
+
+| 类别 | 参数 |
+|---|---|
+| 任务与规模 | `--task`、`--num_envs`、`--max_iterations`、`--seed` |
+| 断点续训 | `--resume`、`--load_run`、`--checkpoint` |
+| 记录与命名 | `--experiment_name`、`--run_name`、`--logger {tensorboard,wandb,neptune}`、`--log_project_name` |
+| 运行环境 | `--headless`、`--device`、`--experience`、`--enable_cameras`、`--livestream`、`--rendering_mode`、`--cpu`、`--kit_args`、`--verbose` |
+| 录视频 | `--video`、`--video_length`、`--video_interval` —— **需能开相机；本机 5060 Ti 的 RTX 不通，用不了** |
+| 多卡 | `--distributed` |
+
+### 5.2 agent 超参（`tasks/<task>/agents/rsl_rl_ppo_cfg.py`）
+
+只管"怎么学"，不改任务。
+
+| 组 | 参数（括号内为当前值） |
+|---|---|
+| runner | `num_steps_per_env`(24)、`max_iterations`(30000)、`save_interval`(500)、`empirical_normalization`、`obs_groups` |
+| policy | `init_noise_std`(1.0)、`actor_hidden_dims`([512,256,128])、`critic_hidden_dims`、`activation`(elu)、`noise_std_type`(scalar) |
+| PPO | `num_learning_epochs`(5)、`num_mini_batches`(4)、`learning_rate`(1e-3)、`schedule`(adaptive)、`desired_kl`(0.01)、`gamma`(0.99)、`lam`(0.95)、`entropy_coef`(0.005)、`clip_param`(0.2)、`value_loss_coef`(1.0)、`use_clipped_value_loss`、`max_grad_norm`(1.0) |
+| 钩子（现为 null） | `rnd_cfg`（随机网络蒸馏，加内在奖励）、`symmetry_cfg`（对称性增强） |
+
+### 5.3 时序与规模（cfg 的 `__post_init__` 与 `RobotSceneCfg`）
+
+| 参数 | 值 | 动了会连锁什么 |
+|---|---|---|
+| `decimation` | 4 | 改控制频率 → 奖励的时间尺度、动作平滑程度全变 |
+| `sim.dt` | 0.005 | 同上，同时改物理精度 |
+| `episode_length_s` | 30 / 20 | 改 `max_episode_length`，也改 `mean_reward` 的量级 |
+| `scene.num_envs` | 4096 | 只影响吞吐与显存 |
+| `env_spacing` | 2.5 | 场景排布 |
+| `sim.physx.gpu_max_rigid_patch_count` | 10×2¹⁵ | 接触多的场景需要调 |
+
+### 5.4 MDP 五件套（同一个 cfg 文件里分块，就是"任务定义"本身）
+
+| 块 | 可调 |
+|---|---|
+| `ObservationsCfg` | 增删项、顺序、`noise`、`scale`、`clip`、`history_length`、`enable_corruption`、`concatenate_terms` |
+| `ActionsCfg` | `scale`、`use_default_offset`、`joint_names` |
+| `CommandsCfg` | **mimic**：`motion_file`、`anchor_body_name`、`body_names`、`pose_range`、`velocity_range`、`joint_position_range`、`adaptive_kernel_size/lambda/uniform_ratio/alpha`<br>**velocity**：`ranges`、`limit_ranges`、`resampling_time_range`、`rel_standing_envs`、`heading_command` |
+| `RewardsCfg` | 每项 `weight` + `params`（`std` / `threshold` / `target_height` / `period` / `body_names` …） |
+| `TerminationsCfg` | 每项 `threshold` |
+| `EventCfg` | 随机化范围与模式；push 的 `interval_range_s`、`velocity_range` |
+| `CurriculumCfg` | `terrain_levels`、`lin_vel_cmd_levels` —— **只有 velocity 有** |
+
+### 5.5 资产与数据（改完必须重训，且与旧结果不可比）
+
+| 参数 | 位置 |
+|---|---|
+| 参考动作 `motion_file` | mimic cfg；换/加 clip 前要先跑 `scripts/mimic/csv_to_npz.py` |
+| 机器人 URDF/USD 来源 | `unitree.py` 的 `UNITREE_ROS_DIR` / `UNITREE_MODEL_DIR` |
+| 执行器 `stiffness` / `damping` / `effort_limit` | `unitree.py` 的 articulation cfg |
+| action scale 常量 | `UNITREE_G1_29DOF_MIMIC_ACTION_SCALE` = `0.25 × effort/stiffness`（逐关节） |
+
+### 5.6 判断"该不该动"：先问三个问题
+
+1. 它改的是"**学得多快**"，还是"**任务是什么**"？
+2. 会不会改 **obs 维度**？→ 会的话旧 checkpoint 直接加载失败
+3. 会不会改 **奖励尺度 / 时间尺度**？→ 会的话所有超参的平衡要重走
+
+然后按风险落到下面三类。
+
+---
 
 ### A 类：动了不影响可比性（安全）
 
