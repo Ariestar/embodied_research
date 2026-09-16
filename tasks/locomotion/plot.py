@@ -2,9 +2,10 @@
 """Plot G1 velocity-control training curves from RSL-RL TensorBoard events.
 
 Reads scalar series (x-axis = iter, NOT timesteps) from
-isaac-ws/logs/rsl_rl/unitree_g1_29dof_velocity/<run>/events.out.tfevents*
-and renders PNGs into isaac-ws/docs/results/.
+<工作区>/logs/rsl_rl/unitree_g1_29dof_velocity/<run>/events.out.tfevents*
+and renders PNGs into <工作区>/docs/results/.
 
+路径由 __file__ 反推,可从任意 CWD 运行。
 No GPU / Isaac Sim needed -- only tensorboard + matplotlib.
 """
 from tensorboard.backend.event_processing import event_accumulator as EA
@@ -14,8 +15,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import glob, os
 
-BASE = Path("isaac-ws/logs/rsl_rl/unitree_g1_29dof_velocity")
-OUT = Path("isaac-ws/docs/results")
+_WS = Path(__file__).resolve().parents[2]  # <工作区>/ (tasks/locomotion/plot.py 上溯两级)
+BASE = _WS / "logs/rsl_rl/unitree_g1_29dof_velocity"
+OUT = _WS / "docs/results"
 OUT.mkdir(parents=True, exist_ok=True)
 
 SUCCESS = "2026-09-09_22-18-51"  # 9819 iters

@@ -1,20 +1,20 @@
 # G1 Locomotion：评测记录（model_9800）
 
 > 配套：[[01_locomotion_pipeline]] [[02_locomotion_code_and_results]]
-> 本文记录 model_9800 的量化评测方法、结果与结论。评测脚本 `eval_policy.py` + `run_eval.sh`。
+> 本文记录 model_9800 的量化评测方法、结果与结论。评测脚本 `tasks/locomotion/eval.py` + `tasks/locomotion/run_eval.sh`。
 
 ---
 
 ## 1. 为什么需要独立评测脚本
 
-官方 `play.py` 的推理循环是**无限循环、不打印任何指标**——直接跑只会空转、看不到模型表现。所以需要 `eval_policy.py`：固定跑 N 步、每 M 步打印一组量化指标，客观判断"站没站住、追不追得上指令"。
+官方 `play.py` 的推理循环是**无限循环、不打印任何指标**——直接跑只会空转、看不到模型表现。所以需要 `tasks/locomotion/eval.py`：固定跑 N 步、每 M 步打印一组量化指标，客观判断"站没站住、追不追得上指令"。
 
 ---
 
 ## 2. 评测方法
 
 - **栈**：Isaac Lab 0.47.2（对外称 2.3）/ Isaac Sim 5.1 内核 / host venv + `unitree_rl_lab@4960b84`。与训练 model_9800 完全同版本（**评测必须和训练同版本，否则 obs 维度/物理对不上，数字失真**）。
-- **运行**：`bash run_eval.sh <ckpt> --num_envs 16 --steps 2000 --print_every 200`
+- **运行**：`bash tasks/locomotion/run_eval.sh <ckpt> --num_envs 16 --steps 2000 --print_every 200`
   - 用 `isaaclab.python.headless.nortx.kit`（不初始化 RTX，纯 GPU 物理），避开本机 5060 Ti 的 RTX 渲染层崩溃。
   - 注入 `EULA_ACCEPTED` + `LD_LIBRARY_PATH=~/.local/lib-compat`（补 `libxml2.so.2`，否则 URDF 加载失败）。
 - **指标**（每 200 步打印一次）：
@@ -60,8 +60,8 @@
 ## 5. 复现
 
 ```bash
-cd ~/Research/locomotion
-bash run_eval.sh \
+cd ~/Research/isaac-ws
+bash tasks/locomotion/run_eval.sh \
   logs/rsl_rl/unitree_g1_29dof_velocity/2026-09-09_22-18-51/model_9800.pt \
   --num_envs 16 --steps 2000 --print_every 200
 ```

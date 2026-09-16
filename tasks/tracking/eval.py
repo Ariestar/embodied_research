@@ -4,13 +4,19 @@ Reuses play.py's load path, but instead of only replaying, it accumulates the
 ground-truth tracking errors stored in MotionCommand.metrics every step and
 reports mean / p50 / p90 / max per metric. Also records per-step CSV for plots.
 
-Usage:
-  python eval_mimic.py --checkpoint <model_xxx.pt> --num_envs 16 --steps 1457
+Usage (从任意 CWD 均可):
+  python tasks/tracking/eval.py --checkpoint <model_xxx.pt> --num_envs 16 --steps 1457
 """
 from __future__ import annotations
 import os, sys, time, argparse
-sys.path.insert(0, "../unitree_rl_lab/scripts")
-sys.path.insert(0, "../unitree_rl_lab/scripts/rsl_rl")
+
+# 本脚本位于 <工作区>/tasks/tracking/，用自身位置反推工作区与仓库根，不依赖 CWD。
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_WS = os.path.abspath(os.path.join(_HERE, "..", ".."))  # isaac-ws/
+_REPO = os.path.dirname(_WS)                            # ~/Research/
+
+sys.path.insert(0, os.path.join(_REPO, "unitree_rl_lab", "scripts"))
+sys.path.insert(0, os.path.join(_REPO, "unitree_rl_lab", "scripts", "rsl_rl"))
 import torch
 import numpy as np
 from isaaclab.app import AppLauncher
@@ -25,8 +31,7 @@ cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, _ = parser.parse_known_args()
 args_cli.headless = True
-_HERE = os.path.dirname(os.path.abspath(__file__))
-args_cli.experience = os.path.join(_HERE, "..", "isaaclab-src", "apps", "isaaclab.python.headless.nortx.kit")
+args_cli.experience = os.path.join(_REPO, "isaaclab-src", "apps", "isaaclab.python.headless.nortx.kit")
 app_launcher = AppLauncher(args_cli)
 simulation_app = app_launcher.app
 

@@ -4,9 +4,15 @@ import os
 import sys
 import time
 
+# 本脚本位于 <工作区>/tasks/locomotion/，用自身位置反推工作区与仓库根，
+# 不再依赖调用者的 CWD（原来写死 "../unitree_rl_lab/scripts" 必须从工作区根启动）。
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_WS = os.path.abspath(os.path.join(_HERE, "..", ".."))  # isaac-ws/
+_REPO = os.path.dirname(_WS)                            # ~/Research/
+
 # 加 scripts/ 的父目录，使 `import unitree_rl_lab` 能正确找到包（train.py 的做法）。
-sys.path.insert(0, "../unitree_rl_lab/scripts")
-sys.path.insert(0, "../unitree_rl_lab/scripts/rsl_rl")
+sys.path.insert(0, os.path.join(_REPO, "unitree_rl_lab", "scripts"))
+sys.path.insert(0, os.path.join(_REPO, "unitree_rl_lab", "scripts", "rsl_rl"))
 
 import cli_args  # local import from scripts/rsl_rl
 
@@ -26,8 +32,7 @@ parser.add_argument("--print_every", type=int, default=200)
 # （本机 5060 Ti 的 librtx.scenedb 在 kit 初始化时会崩），纯 GPU 物理 + 打印量化指标。
 # 放在 isaaclab-src/apps/ 而非 isaac-ws/apps/ 是关键：扩展搜索路径靠 ${app}/../source
 # 解析，只有这里能正确找到 2.3 源码版 isaaclab。
-_HERE = os.path.dirname(os.path.abspath(__file__))
-_ISAACLAB_SRC = os.path.abspath(os.path.join(_HERE, "..", "isaaclab-src", "apps"))
+_ISAACLAB_SRC = os.path.join(_REPO, "isaaclab-src", "apps")
 args_cli, _ = parser.parse_known_args()
 # 强制 headless：否则 AppLauncher._hide_stop_button() 会 import omni.kit.widget.toolbar，
 # 该扩展在纯 host 安装里没有，导致启动即崩。强制 True 还能跳过 viewport/渲染初始化。

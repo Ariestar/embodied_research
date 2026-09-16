@@ -1,24 +1,25 @@
 #!/usr/bin/env bash
 # 评测 G1 Mimic(motion tracking)policy —— 固化版
-# 入口是 eval_mimic.py,环境修复与 run_eval.sh 保持一致,不用每次现拼。
+# 入口是 tasks/tracking/eval.py,环境修复与 tasks/locomotion/run_eval.sh 保持一致,不用每次现拼。
 #
 #   1. EULA 交互卡死        -> EULA_ACCEPTED 标记 + OMNI_KIT_ACCEPT_EULA=yes
-#   2. RTX 渲染层崩溃       -> eval_mimic.py 内部固定用 headless.nortx.kit
+#   2. RTX 渲染层崩溃       -> tasks/tracking/eval.py 内部固定用 headless.nortx.kit
 #   3. libxml2.so.2 缺失    -> LD_LIBRARY_PATH 注入 ~/.local/lib-compat
-#   4. checkpoint 相对路径不认 -> eval_mimic.py 内部转绝对路径
+#   4. checkpoint 相对路径不认 -> tasks/tracking/eval.py 内部转绝对路径
 #
-# 用法:
-#   bash run_eval_mimic.sh [ckpt] [extra args...]
+# 用法(从任意 CWD 均可):
+#   bash tasks/tracking/run_eval.sh [ckpt] [extra args...]
 #   不传 ckpt 时自动取 mimic_dance_102 下最新一次 run 的最后一个 model_*.pt
 # 例:
-#   bash run_eval_mimic.sh
-#   bash run_eval_mimic.sh logs/rsl_rl/unitree_g1_29dof_mimic_dance_102/2026-09-15_15-19-05/model_2999.pt --num_envs 32
+#   bash tasks/tracking/run_eval.sh
+#   bash tasks/tracking/run_eval.sh logs/rsl_rl/unitree_g1_29dof_mimic_dance_102/2026-09-15_15-19-05/model_2999.pt --num_envs 32
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$HERE"
+WS="$(cd "$HERE/../.." && pwd)"   # 工作区根(含 .venv / logs)
+cd "$WS"
 
-RUNS="$HERE/logs/rsl_rl/unitree_g1_29dof_mimic_dance_102"
+RUNS="$WS/logs/rsl_rl/unitree_g1_29dof_mimic_dance_102"
 if [ "${1:-}" != "" ] && [ -f "${1:-}" ]; then
   CKPT="$1"
   shift
@@ -56,7 +57,7 @@ echo
 # -u 关掉 Python 的块缓冲:否则 stdout 走管道时 print 会攒在 4KB 缓冲里,
 # 进程被信号杀掉时全部丢失,只剩 Kit 的 C++ 日志,极难排查。
 set +e
-python -u eval_mimic.py --checkpoint "$CKPT" "$@" 2>&1 | tee "$LOG"
+python -u "$HERE/eval.py" --checkpoint "$CKPT" "$@" 2>&1 | tee "$LOG"
 rc=$?
 set -e
 

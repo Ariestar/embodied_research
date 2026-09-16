@@ -48,7 +48,7 @@ Policy 输出宽松目标，PD 把目标稳成力矩 — 系统更稳、更易�
 
 训练完的 policy 需要独立量化评测——官方 `play.py` 的推理循环是无限循环、不打印任何指标，看不到模型表现。
 
-- **评测脚本**：`eval_policy.py`（固定跑 N 步、每 M 步打印 `alive / cmd_xy / act_xy / err_xy / err_yaw`）+ 固化启动环境的 `run_eval.sh`。
+- **评测脚本**：`tasks/locomotion/eval.py`（固定跑 N 步、每 M 步打印 `alive / cmd_xy / act_xy / err_xy / err_yaw`）+ 固化启动环境的 `tasks/locomotion/run_eval.sh`。
 - **评测栈 = 训练栈**（关键）：Isaac Lab 0.47.2（2.3）/ Isaac Sim 5.1 内核 / host venv + `unitree_rl_lab@4960b84`。**评测必须和训练同版本**，否则 obs 维度/物理对不上，数字失真。本机 RTX 5060 Ti 只崩 RTX 渲染层，所以用 `headless.nortx.kit` 跑纯 GPU 物理即可，无需 Docker。
 - **结果（model_9800，2000 步）**：16/16 env 稳定存活，水平速度误差 `err_xy≈0.06–0.11`、偏航误差 `err_yaw≈0.04–0.09` 且**不随步数累积恶化**——站立稳、指令追得上、yaw 无异常。
 

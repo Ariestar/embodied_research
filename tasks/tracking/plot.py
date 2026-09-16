@@ -1,13 +1,13 @@
 """Plot G1 Mimic (motion tracking) results.
 
-Outputs two figures per run:
-  1. train_curves_<run>.png       -- 训练曲线,来自 RSL-RL 的 tensorboard events
-  2. eval_tracking_errors_<run>.png -- 评测逐帧误差,来自 eval_mimic.py 落的 CSV
+Outputs two figures per run (写到 run 目录下):
+  1. train_curves_<run>.png         -- 训练曲线,来自 RSL-RL 的 tensorboard events
+  2. eval_tracking_errors_<run>.png -- 评测逐帧误差,来自 tasks/tracking/eval.py 落的 CSV
 
-Usage:
-  python plot_mimic_results.py                          # 自动取最新一次 run
-  python plot_mimic_results.py --run 2026-09-15_15-19-05
-  python plot_mimic_results.py --steps 1457 --num-envs 16
+Usage (从任意 CWD 均可):
+  python tasks/tracking/plot.py                          # 自动取最新一次 run
+  python tasks/tracking/plot.py --run 2026-09-15_15-19-05
+  python tasks/tracking/plot.py --steps 1457 --num-envs 16
 """
 from __future__ import annotations
 
@@ -21,10 +21,9 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 
-TASK_DIR = os.path.join(
-    os.path.dirname(os.path.abspath(__file__)),
-    "logs/rsl_rl/unitree_g1_29dof_mimic_dance_102",
-)
+# 本脚本位于 <工作区>/tasks/tracking/，反推工作区根,不依赖 CWD
+_WS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
+TASK_DIR = os.path.join(_WS, "logs", "rsl_rl", "unitree_g1_29dof_mimic_dance_102")
 
 # 策略控制频率: sim.dt 0.005 * decimation 4 = 0.02s -> 50Hz
 POLICY_HZ = 50.0
