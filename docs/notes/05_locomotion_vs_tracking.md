@@ -125,7 +125,33 @@ for _ in range(self.cfg.decimation):        # 4 次
 ```
 
 → 物理 **200 Hz**（0.005 s），策略 **50 Hz**（4 × 0.005 = 0.02 s）。这 4 个子步里**动作保持不变**，由底层 PD 控制器去追该目标角。这正是"网络决定学什么，控制器决定怎么安全执行"。
-梯度意义上的"一步" = 0.02 s：`episode_length_s = 30` → **1500 步**。
+梯度意义上的"一步" = 0.02 s。
+
+**由它推出 episode 步数上限**（`envs/manager_based_rl_env.py:102`）：
+
+```python
+@property
+def max_episode_length(self) -> int:
+    return math.ceil(self.max_episode_length_s / self.step_dt)
+```
+
+| | velocity | mimic(track) | mimic(play) |
+|---|---|---|---|
+| `episode_length_s` | 20.0 s | 30.0 s | 1e9（≈无限） |
+| `max_episode_length` | **1000** 步 | **1500** 步 | — |
+| 对应物理步 | 4000 | 6000 | — |
+
+`time_out` 就是拿它判的（`envs/mdp/terminations.py:32`）：`episode_length_buf >= max_episode_length`。
+
+**注意上限 1500 不等于参考动作长度。** Dance-102 的 npz 是 1457 帧 @ 50 Hz = 29.14 s，比 30 s 短。所以 episode 撑过第 1457 步时，`MotionCommand._update_command` 会重采样并把机器人状态写到新 phase：
+
+```python
+self.time_steps += 1
+env_ids = torch.where(self.time_steps >= self.motion.time_step_total)[0]
+self._resample_command(env_ids)   # 自适应采样挑新起点 + write_root_state_to_sim
+```
+
+即**一个 episode 内最多含一次参考动作的不连续**（机器人被瞬移到新 phase 的初始姿态）。这也是为什么 `mean_episode_length` 不可能无痛地超过 1457。
 
 **`reward`（奖励）** —— 每个 policy step 算一次的标量。
 `RewardManager.compute(dt=step_dt)`（`managers/reward_manager.py:149`）：
