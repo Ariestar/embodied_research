@@ -24,6 +24,11 @@
 | `unitree_ros/` | G1 URDF / meshes |
 | `gmr-src/` | GMR 重定向源码（`gmr/` editable 引用） |
 
+> ⚠️ `unitree_rl_lab/` 还需 **4 处本机适配改动**才能跑通 —— 其中包含 velocity 训练能收敛的关键：
+> `PolicyCfg` 缺了 `base_lin_vel` 观测项（policy 看不到自身水平速度却要跟踪速度指令，
+> 表现为"站不起来 + reward 退化"，极易误判为训练不足）。已导出为
+> [`isaac-ws/docs/notes/07_unitree_rl_lab_local_changes.patch`](./isaac-ws/docs/notes/07_unitree_rl_lab_local_changes.patch)。
+
 环境用 uv 按 `isaac-ws/pyproject.toml` 重建（Isaac Sim 5.1 + Isaac Lab 2.3，约 19 GB）。
 **训练产物未纳入本仓库**（`isaac-ws/logs/`、`outputs/` 已忽略），因此仓库里只有脚本、笔记与
 已训练结果的图表，没有 checkpoint。
