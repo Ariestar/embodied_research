@@ -15,5 +15,8 @@
 # 根目录运维脚本:容器/driver 诊断、Isaac Sim 6.0 RTX 启动器
 !/*.sh
 
+# 周报等阶段性汇报
+!/reports/
+
 # CommandCode 会话/taste 数据不进版本库(见 .commandcode/)
 /.commandcode/
