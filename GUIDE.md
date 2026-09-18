@@ -340,7 +340,7 @@ export UNITREE_MODEL_DIR=/path/to/unitree_model
 __bp_invoke_preexec_from_ps0 "..." >&2; }
 ```
 
-这是 Atuin/bash-preexec 与 Ubuntu VTE 的 `PS0` 冲突，不是 Isaac Sim 错误。配置已在 [bashrc.dotfiles](/home/wolllf/dotfiles/config/bash/bashrc.dotfiles) 中加入：
+这是 Atuin/bash-preexec 与 Ubuntu VTE 的 `PS0` 冲突，不是 Isaac Sim 错误。配置已在你的 dotfiles 仓库里加入（`config/bash/bashrc.dotfiles`）：
 
 ```bash
 export ATUIN_NO_BUILTIN_PREEXEC=1

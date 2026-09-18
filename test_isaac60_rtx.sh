@@ -39,9 +39,10 @@ echo "== 检查渲染产物 =="
 if [ -f ~/Research/rtx_test.png ]; then
     ls -la ~/Research/rtx_test.png
     python3 - <<PYEOF
+import os
 from PIL import Image
 import statistics
-im = Image.open('/home/wolllf/Research/rtx_test.png').convert('RGB')
+im = Image.open(os.path.expanduser('~/Research/rtx_test.png')).convert('RGB')
 px = list(im.getdata())
 mn = min(min(r,g,b) for r,g,b in px)
 mx = max(max(r,g,b) for r,g,b in px)

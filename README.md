@@ -2,6 +2,32 @@
 
 > 📖 **学习指南与配置流程详见 [GUIDE.md](./GUIDE.md)**
 
+## 关于本仓库
+
+这是 `~/Research` 工作区的公开存档，含：
+
+| 路径 | 内容 |
+|---|---|
+| `isaac-ws/` | 运行工作区：G1 速度控制 + motion tracking（Mimic）的训练/评测脚本、实验笔记与结果图 |
+| `gmr/` | 人体动作重定向（GMR）的运行环境 |
+| `docs/` | 调研文档（具身智能 RSI 方向） |
+| `GUIDE.md` / `README.md` | 学习路线与配置说明 |
+| `*.sh` | 容器/驱动诊断、Isaac Sim 6.0 RTX 启动器 |
+
+**⚠️ 不是开箱可跑的。** 训练与评测脚本依赖以下**同级的独立上游仓库**（各有自己的远端），
+需要先自行 clone 到本仓库根目录的**同级**位置：
+
+| 依赖 | 用途 |
+|---|---|
+| `isaaclab-src/` | Isaac Lab 2.3 源码（editable 引用） |
+| `unitree_rl_lab/` | G1 任务定义（locomotion + motion tracking） |
+| `unitree_ros/` | G1 URDF / meshes |
+| `gmr-src/` | GMR 重定向源码（`gmr/` editable 引用） |
+
+环境用 uv 按 `isaac-ws/pyproject.toml` 重建（Isaac Sim 5.1 + Isaac Lab 2.3，约 19 GB）。
+**训练产物未纳入本仓库**（`isaac-ws/logs/`、`outputs/` 已忽略），因此仓库里只有脚本、笔记与
+已训练结果的图表，没有 checkpoint。
+
 ## 环境管理约定
 
 - **Node/通用工具**: [mise](https://mise.jdx.dev/) (`~/.config/mise/config.toml` + 本目录 `mise.toml`)

@@ -1,25 +1,19 @@
-# ~/Research 是工作区容器:每个子目录都是**独立 git 仓库**
-# (isaac-ws、gmr 为本仓库自建;gmr-src、isaaclab-src、lerobot、unitree_rl_lab、
-#  unitree_ros 是各自的上游 clone)。
-#
-# 因此这里用"全忽略 + 白名单":只跟踪工作区自己的文档与运维脚本,
-# 不把子仓库当 submodule 误纳(否则会看到一堆 embedded repo 警告)。
-/*
+# 单仓库布局:公开存档以 ~/Research 为仓库根,含 isaac-ws/ 与 gmr/。
+# 两者的 .venv / logs / outputs 由它们**各自的** .gitignore 排除
+# (嵌套 .gitignore 对该子树生效),这里不重复。
 
-# --- 白名单 ---
-!/.gitignore
-!/README.md
-!/GUIDE.md
-!/mise.toml
+# ── 上游 clone:各有自己的远端,不纳入本仓库 ──
+/isaaclab-src/
+/unitree_rl_lab/
+/unitree_ros/
+/gmr-src/
+/lerobot/
 
-# 根目录运维脚本:容器/driver 诊断、Isaac Sim 6.0 RTX 启动器
-!/*.sh
-
-# 周报等阶段性汇报
-!/reports/
-
-# 工作区级调研/学习文档
-!/docs/
-
-# CommandCode 会话/taste 数据不进版本库(见 .commandcode/)
+# ── 仅本地,不公开 ──
+/reports/
 /.commandcode/
+
+# ── 运行产物 ──
+__pycache__/
+*.py[cod]
+*.egg-info/
