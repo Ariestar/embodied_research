@@ -13,6 +13,9 @@ bash tasks/tracking/run_eval.sh                 # 评测:seed 42,跳过 2 步预
 bash tasks/tracking/plot.py                     # 出训练曲线 + 评测逐帧误差
 ```
 
+图落到 `docs/results/mimic_dance102_<run>_{train,eval}.png`（入库，便于被笔记/周报引用）；
+run 目录只留 checkpoint、tensorboard events 与逐帧 CSV（`logs/` 不入库）。
+
 ## 2. 训练侧：已经收敛
 
 | iter | mean_reward | ep_len | `anchor_pos` 占用 | `body_ang_vel` 占用 | noise_std |

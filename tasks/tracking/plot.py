@@ -1,8 +1,8 @@
 """Plot G1 Mimic (motion tracking) results.
 
-Outputs two figures per run (写到 run 目录下):
-  1. train_curves_<run>.png         -- 训练曲线,来自 RSL-RL 的 tensorboard events
-  2. eval_tracking_errors_<run>.png -- 评测逐帧误差,来自 tasks/tracking/eval.py 落的 CSV
+Outputs two figures per run (写到 <工作区>/docs/results/):
+  1. mimic_dance102_<run>_train.png -- 训练曲线,来自 RSL-RL 的 tensorboard events
+  2. mimic_dance102_<run>_eval.png  -- 评测逐帧误差,来自 tasks/tracking/eval.py 落的 CSV
 
 Usage (从任意 CWD 均可):
   python tasks/tracking/plot.py                          # 自动取最新一次 run
@@ -24,6 +24,9 @@ import numpy as np
 # 本脚本位于 <工作区>/tasks/tracking/，反推工作区根,不依赖 CWD
 _WS = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 TASK_DIR = os.path.join(_WS, "logs", "rsl_rl", "unitree_g1_29dof_mimic_dance_102")
+# 图片落到 docs/results/(入库、可被笔记与周报引用),与 tasks/locomotion/plot.py 一致。
+# 不要落到 run 目录 —— logs/ 在 .gitignore 里,图会丢在版本控制之外。
+OUT_DIR = os.path.join(_WS, "docs", "results")
 
 # 策略控制频率: sim.dt 0.005 * decimation 4 = 0.02s -> 50Hz
 POLICY_HZ = 50.0
@@ -167,14 +170,14 @@ def main() -> None:
         raise SystemExit(f"run 不存在: {run_dir}")
     print(f"run: {run_dir}")
 
-    plot_train(run_dir, os.path.join(run_dir, f"train_curves_{run}.png"))
+    plot_train(run_dir, os.path.join(OUT_DIR, f"mimic_dance102_{run}_train.png"))
 
     csv_path = os.path.join(run_dir, "eval_metrics_perstep.csv")
     if os.path.isfile(csv_path):
         plot_eval(
             csv_path,
             args.num_envs,
-            os.path.join(run_dir, f"eval_tracking_errors_{run}.png"),
+            os.path.join(OUT_DIR, f"mimic_dance102_{run}_eval.png"),
         )
     else:
         print(f"[skip] 没有评测 CSV: {csv_path}")
