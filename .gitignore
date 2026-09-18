@@ -18,5 +18,8 @@
 # 周报等阶段性汇报
 !/reports/
 
+# 工作区级调研/学习文档
+!/docs/
+
 # CommandCode 会话/taste 数据不进版本库(见 .commandcode/)
 /.commandcode/
