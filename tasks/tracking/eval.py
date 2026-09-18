@@ -35,6 +35,12 @@ parser.add_argument(
     help="环境种子,默认 42(与训练一致)。不固定的话,事件的随机化(摩擦/质心/"
          "关节偏置/push)每次不同,同一 checkpoint 的指标会漂。",
 )
+parser.add_argument(
+    "--warmup",
+    type=int,
+    default=2,
+    help="前 N 步不记录。见下方注释:第一步的参考帧尚未建立,会污染 body_pos/body_rot。",
+)
 cli_args.add_rsl_rl_args(parser)
 AppLauncher.add_app_launcher_args(parser)
 args_cli, _ = parser.parse_known_args()
@@ -94,13 +100,25 @@ while step < args_cli.steps and simulation_app.is_running():
     with torch.inference_mode():
         actions = policy(obs)
         obs, _, _, _ = env.step(actions)
+    step += 1
+
+    # 跳过预热步的原因:
+    # CommandManager.compute() 里 _update_metrics() 跑在 _update_command() 之前
+    # (isaaclab/managers/command_manager.py:151-166),所以第一次记录时
+    # body_pos_relative_w / body_quat_relative_w 还是 MotionCommand.__init__ 里的全零值
+    # —— 相当于拿"世界原点"当参考去算误差。
+    # 实测第 0 步 error_body_pos = 3.84,恰是 16 个 env(间距 2.5 的 4×4 网格)到世界原点
+    # 的平均距离;不剔除会把该项均值抬高约 8%,并让 max 变成无意义的 5.45。
+    if step <= args_cli.warmup:
+        continue
+
     cmd = env.unwrapped.command_manager.get_term("motion")
     for k in METRIC_KEYS:
         buf[k].append(cmd.metrics[k].detach().cpu().numpy())
-    step += 1
 
 dt = time.time() - t0
-print(f"[EVAL] done {step} steps in {dt:.1f}s")
+n_rec = len(buf[METRIC_KEYS[0]])
+print(f"[EVAL] done {step} steps in {dt:.1f}s  (记录 {n_rec} 步,跳过前 {args_cli.warmup} 步预热)")
 
 # 统计
 rows = []
@@ -110,7 +128,9 @@ for k in METRIC_KEYS:
     rows.append((k, a.mean(), np.percentile(a, 50), np.percentile(a, 90), a.max()))
     print(f"{k:24s} {a.mean():10.4f} {np.percentile(a,50):10.4f} {np.percentile(a,90):10.4f} {a.max():10.4f}")
 
-# 保存逐帧 CSV (转置: 每行一帧, 每列一指标)
+# 保存 CSV。每行 = 一个 (step, env) 样本,行序 step-major:
+# 前 num_envs 行是第 1 个记录步的全部 env,以此类推。
+# 所以行数 = 记录步数 × num_envs(不含跳过的预热步)。
 out_csv = os.path.join(os.path.dirname(resume_path), "eval_metrics_perstep.csv")
 arr = np.stack([np.concatenate(buf[k]) for k in METRIC_KEYS], axis=1)
 import csv

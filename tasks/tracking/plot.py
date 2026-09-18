@@ -108,18 +108,20 @@ def plot_train(run_dir: str, out_path: str) -> None:
     print(f"[ok] {out_path}")
 
 
-def plot_eval(csv_path: str, steps: int, num_envs: int, out_path: str) -> None:
+def plot_eval(csv_path: str, num_envs: int, out_path: str) -> None:
     data = np.genfromtxt(csv_path, delimiter=",", names=True)
     cols = list(data.dtype.names)
     n = len(data)
 
-    shaped = steps and num_envs and n == steps * num_envs
-    if shaped:
+    # 行数是 step-major 排列的 (step, env) 样本,所以步数由行数除以 env 数得到。
+    # 不去依赖调用者传对 --steps —— 评测的 --warmup 会改变行数。
+    if num_envs and n % num_envs == 0:
+        steps = n // num_envs
         mat = {c: data[c].reshape(steps, num_envs) for c in cols}
         print(f"[info] {n} 行 -> reshape 为 ({steps} step, {num_envs} env)")
     else:
         mat = {c: data[c][:, None] for c in cols}
-        print(f"[warn] {n} 行 != steps*num_envs={steps * num_envs},按单序列绘制")
+        print(f"[warn] {n} 行不能被 num_envs={num_envs} 整除,按单序列绘制")
 
     fig, axes = plt.subplots(2, 4, figsize=(20, 8), sharex=True)
     for ax, (key, title, unit) in zip(axes.flat, EVAL_METRICS):
@@ -151,8 +153,12 @@ def plot_eval(csv_path: str, steps: int, num_envs: int, out_path: str) -> None:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--run", default=None, help="run 目录名,默认最新一次")
-    p.add_argument("--steps", type=int, default=1457, help="eval 的 step 数")
-    p.add_argument("--num-envs", type=int, default=16, help="eval 的 env 数")
+    p.add_argument(
+        "--num-envs",
+        type=int,
+        default=16,
+        help="评测时的 env 数,用于把 CSV 还原成 step×env(步数由行数推出)",
+    )
     args = p.parse_args()
 
     run = args.run or latest_run()
@@ -167,7 +173,6 @@ def main() -> None:
     if os.path.isfile(csv_path):
         plot_eval(
             csv_path,
-            args.steps,
             args.num_envs,
             os.path.join(run_dir, f"eval_tracking_errors_{run}.png"),
         )
