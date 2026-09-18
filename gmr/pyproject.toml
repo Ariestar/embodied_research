@@ -1,0 +1,10 @@
+[project]
+name = "gmr"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = [
+    "general-motion-retargeting",
+]
+
+[tool.uv.sources]
+general-motion-retargeting = { path = "../gmr-src", editable = true }
