@@ -25,10 +25,10 @@ export ACCEPT_EULA=Y
 export OMNI_KIT_ACCEPT_EULA=yes
 export OMNI_TELEMETRY_ENABLE=0
 export PRIVACY_CONSENT=Y
-export LD_LIBRARY_PATH="/home/wolllf/.local/lib-compat:${LD_LIBRARY_PATH:-}"
+export LD_LIBRARY_PATH="${HOME}/.local/lib-compat:${LD_LIBRARY_PATH:-}"
 
 # EULA 标记兜底（kernel 二次检查会读这个文件）
-EULA_MARK="/home/wolllf/.cache/uv/archive-v0/Ohn8whtnHgzK2Azx/omni/EULA_ACCEPTED"
+EULA_MARK="${HOME}/.cache/uv/archive-v0/Ohn8whtnHgzK2Azx/omni/EULA_ACCEPTED"
 if [ ! -f "$EULA_MARK" ]; then
   mkdir -p "$(dirname "$EULA_MARK")"
   printf 'yes' > "$EULA_MARK"
