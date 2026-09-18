@@ -1,0 +1,13 @@
+# ---- uv / Python ----
+# 19G,由 uv 按 pyproject.toml + uv.lock 重建,不入库
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+
+# ---- 训练与评测产物 ----
+# RSL-RL checkpoints(model_*.pt)、tensorboard events、训练/评测日志,合计 1.2G+
+# 这些都能由"代码 + params/ + 命令"重跑得到,只存档在本地
+logs/
+# Hydra 运行输出
+outputs/
