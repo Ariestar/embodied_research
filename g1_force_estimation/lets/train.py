@@ -67,6 +67,8 @@ def main() -> int:
     parser.add_argument("--lr", type=float, default=1e-3)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--patience", type=int, default=0, help="early-stop patience; 0 disables")
+    parser.add_argument("--min-delta", type=float, default=1e-4)
     args = parser.parse_args()
 
     torch.manual_seed(args.seed)
@@ -106,10 +108,16 @@ def main() -> int:
         "val_loss": [],
         "val_rmse_nm": [],
         "val_mae_nm": [],
+        "best_epoch": 0,
+        "best_val_loss": None,
     }
+    best_val = float("inf")
+    best_state = None
+    bad_epochs = 0
     print(
         f"runs: train={len(train_runs)} val={len(val_runs)} "
-        f"windows: train={len(train_set)} val={len(val_set)}"
+        f"windows: train={len(train_set)} val={len(val_set)}",
+        flush=True,
     )
     for epoch in range(1, args.epochs + 1):
         model.train()
@@ -131,9 +139,23 @@ def main() -> int:
         metrics["val_mae_nm"].append(val_mae)
         print(
             f"epoch {epoch:03d} train={train_loss:.6f} val={val_loss:.6f} "
-            f"val_rmse_nm={val_rmse:.4f} val_mae_nm={val_mae:.4f}"
+            f"val_rmse_nm={val_rmse:.4f} val_mae_nm={val_mae:.4f}",
+            flush=True,
         )
+        if val_loss < best_val - args.min_delta:
+            best_val = val_loss
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
+            bad_epochs = 0
+            metrics["best_epoch"] = epoch
+            metrics["best_val_loss"] = val_loss
+        else:
+            bad_epochs += 1
+            if args.patience > 0 and bad_epochs >= args.patience:
+                print(f"early stop at epoch {epoch:03d}", flush=True)
+                break
 
+    if best_state is not None:
+        model.load_state_dict(best_state)
     args.out.mkdir(parents=True, exist_ok=True)
     torch.save(
         {
