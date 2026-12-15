@@ -87,6 +87,7 @@ Python 依赖配置 (`isaac-ws/` 的 pyproject.toml + uv.lock) 在容器内外�
 | `gmr-src/` | GMR 源码 (gmr/ editable 引用) | — | — |
 | `unitree_ros/` | Unitree URDF/meshes (G1 路径已配) | — | — |
 | `lerobot/` | LeRobot (MuJoCo 系, 备用) | — | — |
+| `g1_force_estimation/` | G1 无传感器接触力估计（NEXT / LETS）复现与仿真训练 | 3.11 | MuJoCo 3.3.7 + PyTorch |
 
 > **版本栈统一说明**: 全工作区只用 **一个 Isaac Lab 源码栈 (2.3.0)**。`unitree_rl_lab` 已内置 G1 29-DoF motion tracking 任务
 > (`Unitree-G1-29dof-Mimic-Dance-102` / `-Gangnam-Style`)，与 Locomotion 共用 2.3 栈，无需 BeyondMimic / IL 2.1。

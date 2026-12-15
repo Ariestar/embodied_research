@@ -1,0 +1,25 @@
+[project]
+name = "g1-force-estimation"
+version = "0.1.0"
+description = "F0 handoff skeleton and simulation environment for G1 sensorless contact-force estimation (NEXT / LETS)"
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "numpy>=2.0",
+    "mujoco==3.3.7",
+    "torch>=2.7",
+    "h5py>=3.11",
+    "PyYAML>=6.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"

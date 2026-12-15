@@ -1,0 +1,57 @@
+{
+  "passed": true,
+  "run_ids": [
+    "2f38c6c2094144ad9965313bf37e85b2",
+    "50928d3a42314848a950617d5144f16b"
+  ],
+  "rows_per_run": 1300,
+  "timestep_s": 0.002,
+  "initial_palm_wall_gap_m": 0.02720033257165051,
+  "free_tcp_start_world_m": [
+    0.3357452179056374,
+    -0.2602521816355067,
+    0.9370321416793337
+  ],
+  "free_tcp_forward_travel_m": 0.03349832664274888,
+  "wall_contact_pairs": [
+    [
+      "push_wall",
+      "right_hand_palm_collision"
+    ]
+  ],
+  "wall_first_contact_step": 484,
+  "wall_first_contact_s": 0.9680000000000007,
+  "wall_separation_s": 1.7300000000000013,
+  "wall_contact_duration_s": 0.7620000000000006,
+  "wall_contact_steps": 381,
+  "wall_first_force_vector_n": [
+    -11.624473785934788,
+    2.1762063084713734,
+    0.5498556896896746
+  ],
+  "wall_max_points_per_step": 1,
+  "wall_peak_force_step": 566,
+  "wall_peak_force_s": 1.1320000000000008,
+  "wall_peak_force_norm_n": 15.243099751263822,
+  "wall_force_vector_at_peak_n": [
+    -14.08107821050108,
+    4.293874956979811,
+    3.9544866051805694
+  ],
+  "wall_peak_normal_force_n": 14.08107821050108,
+  "max_torque_utilization": {
+    "free": 0.2924089655570383,
+    "wall": 0.3174772944898695
+  },
+  "pre_contact_max_torque_difference_nm": 0.0,
+  "contact_peak_torque_difference_l2_nm": 1.2195740862302522,
+  "contact_rms_torque_difference_by_joint_nm": [
+    0.6703323978457998,
+    0.09283671516518667,
+    0.18979170728798742,
+    0.1570373881888479,
+    0.13750683884534648,
+    0.10097874306840973,
+    0.8373001829867454
+  ]
+}
